@@ -2,7 +2,6 @@ import type { LangStat, GitHubData, ProfileData, CommitInfo } from './types';
 import { cached } from './cache';
 import { GITHUB_USER, PROJECTS } from '../data/profile';
 import snapshot from '../data/github-snapshot.json';
-import type { KVNamespace } from '@cloudflare/workers-types';
 
 interface RawUser {
   login: string;

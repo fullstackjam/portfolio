@@ -1,5 +1,3 @@
-import type { KVNamespace } from '@cloudflare/workers-types';
-
 interface Entry<T> { data: T; exp: number; }
 
 /**

@@ -5,6 +5,7 @@ import About from '../components/sections/About.astro';
 import Work from '../components/sections/Work.astro';
 import Contact from '../components/sections/Contact.astro';
 import Footer from '../components/Footer.astro';
+import { env } from 'cloudflare:workers';
 import { getGitHubData } from '../lib/github';
 import snapshot from '../data/github-snapshot.json';
 import type { GitHubData, Project } from '../lib/types';
@@ -12,7 +13,6 @@ import { PROJECTS } from '../data/profile';
 
 let data: GitHubData;
 try {
-  const { env } = Astro.locals.runtime;
   data = await getGitHubData(env);
 } catch {
   data = snapshot as GitHubData;

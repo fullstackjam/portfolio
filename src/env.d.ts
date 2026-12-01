@@ -1,14 +1,9 @@
 /// <reference types="astro/client" />
+/// <reference path="../worker-configuration.d.ts" />
 
-type KVNamespace = import('@cloudflare/workers-types').KVNamespace;
-
-interface Env {
-  GITHUB_CACHE: KVNamespace;
-  GITHUB_TOKEN?: string;
-}
-
-type Runtime = import('@astrojs/cloudflare').Runtime<Env>;
-
-declare namespace App {
-  interface Locals extends Runtime {}
+declare namespace Cloudflare {
+  interface Env {
+    DEEPSEEK_API_KEY?: string;
+    GITHUB_TOKEN?: string;
+  }
 }

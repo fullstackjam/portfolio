@@ -1,5 +1,4 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
-import type { KVNamespace } from '@cloudflare/workers-types';
 import { TOOLS, executeTool } from '../src/lib/github-tools';
 
 function mockKv(): KVNamespace {

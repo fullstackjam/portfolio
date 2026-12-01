@@ -1,4 +1,3 @@
-import type { KVNamespace } from '@cloudflare/workers-types';
 import { GITHUB_USER, PROJECTS } from '../data/profile';
 import { cached } from './cache';
 

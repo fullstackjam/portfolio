@@ -1,5 +1,5 @@
 import type { APIRoute } from 'astro';
-import type { KVNamespace } from '@cloudflare/workers-types';
+import { env } from 'cloudflare:workers';
 import { buildSystemPrompt } from '../../lib/chat-prompt';
 import {
   DAILY_RATE_LIMIT,
@@ -98,13 +98,12 @@ export const POST: APIRoute = async ({ request, locals }) => {
     return jsonError(validated.error, validated.status);
   }
 
-  const env = (locals as { runtime?: { env?: Record<string, unknown> } }).runtime?.env;
-  const apiKey = env?.DEEPSEEK_API_KEY as string | undefined;
+  const apiKey = env.DEEPSEEK_API_KEY;
   if (!apiKey) {
     return jsonError('Service unavailable', 500);
   }
 
-  const kv = env?.GITHUB_CACHE as KVNamespace | undefined;
+  const kv = env.GITHUB_CACHE;
   if (kv) {
     const ip = request.headers.get('CF-Connecting-IP') ?? 'unknown';
     const key = rateLimitKey(ip);
@@ -115,7 +114,7 @@ export const POST: APIRoute = async ({ request, locals }) => {
     await kv.put(key, String(count + 1), { expirationTtl: RATE_LIMIT_TTL_SECONDS });
   }
 
-  const ghToken = env?.GITHUB_TOKEN as string | undefined;
+  const ghToken = env.GITHUB_TOKEN;
   const messages: ChatMessage[] = [
     { role: 'system', content: buildSystemPrompt() },
     { role: 'user', content: validated.message },
@@ -179,13 +178,12 @@ export const POST: APIRoute = async ({ request, locals }) => {
     return jsonError('Upstream service error', 502);
   }
 
-  const ctx = (locals as { runtime?: { ctx?: { waitUntil?: (p: Promise<unknown>) => void } } }).runtime?.ctx;
   let stream = phase2.body;
   if (stream) {
     const [toClient, toLog] = stream.tee();
     stream = toClient;
     const logTask = logStreamUsage(toLog);
-    if (ctx?.waitUntil) ctx.waitUntil(logTask); else void logTask;
+    if (locals.cfContext) locals.cfContext.waitUntil(logTask); else void logTask;
   }
 
   return new Response(stream, {
