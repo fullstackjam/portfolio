@@ -50,4 +50,35 @@ describe('cached', () => {
     const fetcher = vi.fn(async () => { throw new Error('upstream'); });
     await expect(cached(kv, 'k', 60, fetcher, () => 1000)).rejects.toThrow('upstream');
   });
+
+  it('returns stale value immediately and refreshes in background when waitUntil is provided', async () => {
+    const kv = mockKV({ k: JSON.stringify({ data: { n: 2 }, exp: 500 }) });
+    const bg: Promise<unknown>[] = [];
+    const fetcher = vi.fn(async () => ({ n: 3 }));
+
+    const out = await cached(kv, 'k', 60, fetcher, () => 1000, (p) => bg.push(p));
+
+    expect(out).toEqual({ n: 2 });
+    expect(bg).toHaveLength(1);
+    await Promise.all(bg);
+    expect(fetcher).toHaveBeenCalledOnce();
+    expect(kv.put).toHaveBeenCalledWith(
+      'k',
+      JSON.stringify({ data: { n: 3 }, exp: 61_000 }),
+      { expirationTtl: 604_800 },
+    );
+  });
+
+  it('swallows background refresh errors without rejecting waitUntil promise', async () => {
+    const kv = mockKV({ k: JSON.stringify({ data: { n: 2 }, exp: 500 }) });
+    const bg: Promise<unknown>[] = [];
+    const fetcher = vi.fn(async () => { throw new Error('github down'); });
+
+    const out = await cached(kv, 'k', 60, fetcher, () => 1000, (p) => bg.push(p));
+
+    expect(out).toEqual({ n: 2 });
+    expect(bg).toHaveLength(1);
+    await expect(Promise.all(bg)).resolves.toBeDefined();
+    expect(kv.put).not.toHaveBeenCalled();
+  });
 });

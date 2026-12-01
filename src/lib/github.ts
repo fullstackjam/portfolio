@@ -1,7 +1,9 @@
 import type { LangStat, GitHubData, ProfileData, CommitInfo } from './types';
-import { cached } from './cache';
+import { cached, type WaitUntilFn } from './cache';
 import { GITHUB_USER, PROJECTS } from '../data/profile';
 import snapshot from '../data/github-snapshot.json';
+
+export const GITHUB_CACHE_TTL_SECONDS = 3600;
 
 interface RawUser {
   login: string;
@@ -65,9 +67,20 @@ async function fetchLatestCommit(owner: string, repo: string, token?: string): P
 }
 
 async function fetchAll(token?: string): Promise<GitHubData> {
-  const user = (await ghJson(`${API}/users/${GITHUB_USER}`, token)) as RawUser;
+  const commitProjects = PROJECTS.filter((p) => p.latestCommit);
+  const [user, rawRepos, commitResults] = await Promise.all([
+    ghJson(`${API}/users/${GITHUB_USER}`, token) as Promise<RawUser>,
+    ghJson(`${API}/users/${GITHUB_USER}/repos?per_page=100&sort=updated`, token) as Promise<RawRepo[]>,
+    Promise.all(
+      commitProjects.map(async (p) => {
+        const { owner, repo } = p.latestCommit!;
+        const info = await fetchLatestCommit(owner, repo, token);
+        return { key: `${owner}/${repo}`, info };
+      }),
+    ),
+  ]);
+
   if (!user || typeof user.login !== 'string') throw new Error('GitHub: unexpected user payload');
-  const rawRepos = (await ghJson(`${API}/users/${GITHUB_USER}/repos?per_page=100&sort=updated`, token)) as RawRepo[];
 
   const profile: ProfileData = {
     name: user.name || user.login,
@@ -78,23 +91,28 @@ async function fetchAll(token?: string): Promise<GitHubData> {
   // Exclude forks so the language mix reflects work actually authored here.
   const languages: LangStat[] = aggregateLanguages(rawRepos.filter((r) => !r.fork));
 
-  // Live latest commit for any project that opts in via `latestCommit`.
   const latestCommits: Record<string, CommitInfo> = {};
-  await Promise.all(
-    PROJECTS.filter((p) => p.latestCommit).map(async (p) => {
-      const { owner, repo } = p.latestCommit!;
-      const info = await fetchLatestCommit(owner, repo, token);
-      if (info) latestCommits[`${owner}/${repo}`] = info;
-    }),
-  );
+  for (const { key, info } of commitResults) {
+    if (info) latestCommits[key] = info;
+  }
 
   return { profile, languages, latestCommits };
 }
 
 /** Orchestrator: cached live data, snapshot fallback so the site is never empty. */
-export async function getGitHubData(env: { GITHUB_CACHE: KVNamespace; GITHUB_TOKEN?: string }): Promise<GitHubData> {
+export async function getGitHubData(
+  env: { GITHUB_CACHE: KVNamespace; GITHUB_TOKEN?: string },
+  waitUntil?: WaitUntilFn,
+): Promise<GitHubData> {
   try {
-    return await cached(env.GITHUB_CACHE, `gh:${GITHUB_USER}`, 900, () => fetchAll(env.GITHUB_TOKEN));
+    return await cached(
+      env.GITHUB_CACHE,
+      `gh:${GITHUB_USER}`,
+      GITHUB_CACHE_TTL_SECONDS,
+      () => fetchAll(env.GITHUB_TOKEN),
+      Date.now,
+      waitUntil,
+    );
   } catch {
     return snapshot as GitHubData;
   }
