@@ -31,9 +31,7 @@ const resumeLd = {
   sameAs: SOCIAL_LINKS.filter((l) => l.name !== 'Email').map((l) => l.url),
 };
 ---
-<Base title={title} description={RESUME.subline}>
-  <script type="application/ld+json" is:inline set:html={JSON.stringify(resumeLd)} slot="head" />
-
+<Base title={title} description={RESUME.subline} jsonLd={resumeLd}>
   <main id="main">
     <ResumeHero />
     <Experience />
@@ -42,7 +40,7 @@ const resumeLd = {
     <section id="work" class="container-x section-pad">
       <p class="label">Selected work</p>
       <p class="mt-8 serif text-[clamp(1.5rem,2.8vw,2.2rem)] max-w-2xl leading-snug">
-        I build in the open — a cluster I can rebuild from zero, a one-command Mac setup, an AI agent living inside Lark.
+        I build in the open — a one-command Mac setup, a cluster I can rebuild from zero, a Cloudflare Workers notebook, and notes I've kept since 2022.
       </p>
       <ul class="mt-10 border-t hairline">
         {PROJECTS.map((p) => (

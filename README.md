@@ -1,62 +1,47 @@
 # fullstackjam — personal site
 
 A design-forward personal site with a **Terminal × Brutalist Editorial**
-aesthetic. Server-rendered on Cloudflare Workers, with live data from GitHub.
+aesthetic. Server-rendered on Cloudflare Workers, with live data from GitHub
+and an embedded AI console.
 → [fullstackjam.com](https://fullstackjam.com)
 
 ## Stack
 
-- [Astro 5](https://astro.build) (SSR) + React 19 islands
+- [Astro](https://astro.build) (SSR) + React 19 islands
 - Tailwind CSS v4 + [Motion](https://motion.dev) animations + [Lenis](https://lenis.darkroom.engineering) smooth scroll
-- Cloudflare Workers + Workers KV (GitHub response cache)
-- GitHub REST API (profile, language mix, latest commits)
+- Cloudflare Workers + Workers KV (GitHub response cache + daily rate limiting)
+- GitHub REST API (profile, language mix, latest commits, AI console tools)
+- DeepSeek (`deepseek-flash`, thinking disabled) for `/api/chat`
 
-## How it works
+## Routes & how it works
 
-The page is a single SSR route ([`src/pages/index.astro`](src/pages/index.astro))
-composed of section components. On each request the Worker resolves GitHub data
-through a three-tier strategy in [`src/lib/github.ts`](src/lib/github.ts):
+- **`/`** ([`src/pages/index.astro`](src/pages/index.astro)) — `Hero` · `About` · `Work` (curated case cards in [`src/data/profile.ts`](src/data/profile.ts) with live latest-commit footnotes) · `Contact`.
+- **`/resume`** ([`src/pages/resume.astro`](src/pages/resume.astro)) — SRE / Platform résumé driven by [`src/data/resume.ts`](src/data/resume.ts) with downloadable Chinese PDF (`/resume/Jam-Ma-resume-cn.pdf`).
+- **`/api/chat`** ([`src/pages/api/chat.ts`](src/pages/api/chat.ts)) — Two-phase DeepSeek streaming endpoint powering the floating `Console` island, with GitHub tools (`list_repos`, `get_commits`, `search_repos` including featured external org repos), same-origin checks, 500-char input limit, 15s upstream timeout, and 20 req/IP/day UTC rate limiting via KV.
+- **`/sitemap.xml`** ([`src/pages/sitemap.xml.ts`](src/pages/sitemap.xml.ts)) — Canonical XML sitemap referenced in [`public/robots.txt`](public/robots.txt).
+- **Security headers** ([`src/middleware.ts`](src/middleware.ts)) — Applies standard response headers (`HSTS`, `X-Content-Type-Options`, `X-Frame-Options`, `Referrer-Policy`, `Permissions-Policy`, `CSP` framing/base/object guard).
 
-1. **KV cache** — a read-through cache over Workers KV
-   ([`src/lib/cache.ts`](src/lib/cache.ts)) serves fresh entries directly
-   (15-min TTL). On a fetch error it serves the last good value (*stale-on-error*).
-2. **GitHub APIs** — on a cache miss the Worker fetches the profile, aggregates
-   the language mix (forks excluded), and pulls the latest commit for each
-   project that opts in via `latestCommit`, then writes the result back to KV.
-3. **Snapshot fallback** — with no KV binding (e.g. `astro dev`) or on a hard
-   failure, [`src/data/github-snapshot.json`](src/data/github-snapshot.json)
-   keeps the site from ever rendering empty.
+### GitHub data strategy
 
-The **Work** section is fully curated — projects are authored by hand in
-[`src/data/profile.ts`](src/data/profile.ts) rather than pulled from the API;
-only each card's *latest-commit* footnote is live.
+On each request to `/`, [`src/lib/github.ts`](src/lib/github.ts) resolves GitHub data through three tiers:
 
-### Sections
-
-`Hero` · `About` · `Work` (curated case cards) · `Contact` — see
-[`src/components/sections/`](src/components/sections/).
-
-### Interaction layer
-
-React islands, hydrated per-element with Astro `client:` directives:
-
-- `RevealText` / `Parallax` — Motion-driven entrance and scroll effects
-- `MagneticLink` — pointer-following links (math in [`src/lib/magnetic.ts`](src/lib/magnetic.ts))
-- `SmoothScroll` — Lenis wrapper · `ThemeToggle` — light/dark
-- `CaseFootnote` — copy-the-command / open-the-link footnotes on each work card
+1. **KV cache** — Read-through cache over Workers KV ([`src/lib/cache.ts`](src/lib/cache.ts), 15-min TTL, *stale-on-error*).
+2. **GitHub REST API** — Profile, non-fork language mix, and latest commit for projects opting into `latestCommit`.
+3. **Snapshot fallback** — With no KV binding (e.g. `astro dev`) or on hard failure, [`src/data/github-snapshot.json`](src/data/github-snapshot.json) keeps the site populated.
 
 ## Develop
 
 ```bash
 npm install
 npm run dev        # http://localhost:4321 (snapshot fallback — no KV locally)
-npm test           # unit tests: cache, language aggregation, project shape, magnetic helper
+npm test           # Vitest unit tests
+npm run typecheck  # TypeScript check (tsc --noEmit)
 npm run preview    # astro build + wrangler dev — full Worker runtime with KV
 ```
 
 ## Deploy
 
-Pushes to `master` deploy automatically via GitHub Actions. To deploy by hand:
+Pushes to `master` deploy automatically via GitHub Actions ([`.github/workflows/deploy.yml`](.github/workflows/deploy.yml)). To deploy manually:
 
 ```bash
 npm run deploy     # build + wrangler deploy
@@ -66,19 +51,12 @@ npm run deploy     # build + wrangler deploy
 
 | Where | Name | Purpose |
 | --- | --- | --- |
-| GitHub repo secrets | `CLOUDFLARE_API_TOKEN`, `CLOUDFLARE_ACCOUNT_ID` | CI deploy |
-| Worker secret | `GITHUB_TOKEN` | GitHub API auth — `wrangler secret put GITHUB_TOKEN` |
+| GitHub repo secrets | `CLOUDFLARE_API_TOKEN`, `CLOUDFLARE_ACCOUNT_ID`, `DEEPSEEK_API_KEY` | CI deploy & syncing Worker secret |
+| Worker secrets | `DEEPSEEK_API_KEY`, `GITHUB_TOKEN` | Chat LLM auth & GitHub API auth (`wrangler secret put`) |
 
 The KV namespace is bound as `GITHUB_CACHE` in [`wrangler.jsonc`](wrangler.jsonc).
 
 ## Customize
 
-All content lives in [`src/data/profile.ts`](src/data/profile.ts):
-
-- `GITHUB_USER` — the account profile and languages sync from
-- `OVERRIDES` — the "available for work" flag
-- `POSITIONING` / `ABOUT` — hero headline and about narrative
-- `PROJECTS` — curated work shown in the Work section (fully manual; each entry is a
-  `Project` from [`src/lib/types.ts`](src/lib/types.ts), with optional `latestCommit`,
-  `hasDashboard`, and a copy/link `footnote`)
-- `SOCIAL_LINKS` — footer / contact links
+- [`src/data/profile.ts`](src/data/profile.ts) — `GITHUB_USER`, `OVERRIDES.availableForWork`, `POSITIONING`, `ABOUT`, `PROJECTS`, `SOCIAL_LINKS`
+- [`src/data/resume.ts`](src/data/resume.ts) — `RESUME`, `METRICS`, `EXPERIENCE`, `SKILLS`, `EDUCATION`

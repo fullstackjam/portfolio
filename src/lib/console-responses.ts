@@ -8,7 +8,7 @@ function socialUrl(name: string): string {
 }
 
 export const CANNED: Record<Chip, string> = {
-  whoami: `fullstackjam — fullstack engineer. Web · Kubernetes · cloud. 北京.\n${POSITIONING.subline}`,
+  whoami: `fullstackjam — fullstack engineer. Web · Kubernetes · cloud. Nanjing.\n${POSITIONING.subline}`,
 
   stack: `Go · TypeScript · Python\nKubernetes · ArgoCD · Cloudflare Workers\nAstro · React · PostgreSQL`,
 

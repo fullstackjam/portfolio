@@ -233,6 +233,7 @@ export default function Console() {
             onChange={e => setInput(e.target.value)}
             onKeyDown={e => { if (e.key === 'Enter') submit(input); }}
             disabled={streaming}
+            maxLength={500}
             placeholder="ask about me…"
             style={{
               flex: 1, background: C.inputBg,

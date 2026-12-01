@@ -6,14 +6,8 @@ import RevealText from '../RevealText.tsx';
 const github = SOCIAL_LINKS.find((l) => l.name === 'GitHub');
 const email = SOCIAL_LINKS.find((l) => l.name === 'Email');
 ---
-<header class="container-x pt-10 sm:pt-16 pb-4">
-  <div class="flex items-baseline justify-between gap-4 pb-4 pr-16 sm:pr-20">
-    <span class="label"><span class="[color:var(--accent)]" aria-hidden="true">✦</span>&nbsp;{RESUME.name} — résumé</span>
-    <a href="/" class="label tnum hover:[color:var(--accent)] transition-colors">fullstackjam.com <span aria-hidden="true">↗</span></a>
-  </div>
-  <div class="rule-x" data-grow></div>
-
-  <div class="pt-12 sm:pt-16">
+<header class="container-x pt-12 sm:pt-16 pb-4">
+  <div>
     <p class="label mb-6 [color:var(--accent)]">{RESUME.eyebrow}</p>
     <h1 class="display text-[clamp(2.3rem,6.2vw,5.5rem)] max-w-[19ch]">
       <RevealText text={RESUME.headline} accent={RESUME.accentWord} client:load />

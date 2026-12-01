@@ -1,6 +1,14 @@
 import type { APIRoute } from 'astro';
 import type { KVNamespace } from '@cloudflare/workers-types';
 import { buildSystemPrompt } from '../../lib/chat-prompt';
+import {
+  DAILY_RATE_LIMIT,
+  RATE_LIMIT_TTL_SECONDS,
+  UPSTREAM_TIMEOUT_MS,
+  isAllowedOrigin,
+  rateLimitKey,
+  validateMessage,
+} from '../../lib/chat-guard';
 import { TOOLS, executeTool } from '../../lib/github-tools';
 
 const DEEPSEEK = 'https://api.deepseek.com/chat/completions';
@@ -11,6 +19,13 @@ interface ChatMessage {
   content: string | null;
   tool_call_id?: string;
   tool_calls?: Array<{ id: string; type: 'function'; function: { name: string; arguments: string } }>;
+}
+
+function jsonError(error: string, status: number): Response {
+  return new Response(JSON.stringify({ error }), {
+    status,
+    headers: { 'Content-Type': 'application/json' },
+  });
 }
 
 function sseFromText(text: string): Response {
@@ -29,6 +44,7 @@ async function callDeepSeek(apiKey: string, messages: ChatMessage[], opts: { too
   return fetch(DEEPSEEK, {
     method: 'POST',
     headers: { Authorization: `Bearer ${apiKey}`, 'Content-Type': 'application/json' },
+    signal: AbortSignal.timeout(UPSTREAM_TIMEOUT_MS),
     body: JSON.stringify({
       model: MODEL,
       messages,
@@ -39,6 +55,10 @@ async function callDeepSeek(apiKey: string, messages: ChatMessage[], opts: { too
       ...(opts.tools ? { tools: opts.tools, tool_choice: 'auto' } : {}),
     }),
   });
+}
+
+function isTimeoutError(err: unknown): boolean {
+  return err instanceof Error && (err.name === 'TimeoutError' || err.name === 'AbortError');
 }
 
 async function logStreamUsage(stream: ReadableStream<Uint8Array>): Promise<void> {
@@ -68,50 +88,49 @@ async function logStreamUsage(stream: ReadableStream<Uint8Array>): Promise<void>
 }
 
 export const POST: APIRoute = async ({ request, locals }) => {
+  if (!isAllowedOrigin(request)) {
+    return jsonError('Forbidden', 403);
+  }
+
   const body = await request.json().catch(() => null) as { message?: unknown } | null;
-  if (!body || typeof body.message !== 'string' || !body.message.trim()) {
-    return new Response(JSON.stringify({ error: 'message required' }), {
-      status: 400,
-      headers: { 'Content-Type': 'application/json' },
-    });
+  const validated = validateMessage(body?.message);
+  if (!validated.ok) {
+    return jsonError(validated.error, validated.status);
   }
 
   const env = (locals as { runtime?: { env?: Record<string, unknown> } }).runtime?.env;
   const apiKey = env?.DEEPSEEK_API_KEY as string | undefined;
   if (!apiKey) {
-    return new Response(JSON.stringify({ error: 'API key not configured' }), {
-      status: 500,
-      headers: { 'Content-Type': 'application/json' },
-    });
+    return jsonError('Service unavailable', 500);
   }
 
   const kv = env?.GITHUB_CACHE as KVNamespace | undefined;
   if (kv) {
     const ip = request.headers.get('CF-Connecting-IP') ?? 'unknown';
-    const key = `rl:${ip}`;
+    const key = rateLimitKey(ip);
     const count = parseInt((await kv.get(key)) ?? '0', 10);
-    if (count >= 20) {
-      return new Response(JSON.stringify({ error: 'Rate limit exceeded' }), {
-        status: 429,
-        headers: { 'Content-Type': 'application/json' },
-      });
+    if (count >= DAILY_RATE_LIMIT) {
+      return jsonError('Rate limit exceeded', 429);
     }
-    await kv.put(key, String(count + 1), { expirationTtl: 86400 });
+    await kv.put(key, String(count + 1), { expirationTtl: RATE_LIMIT_TTL_SECONDS });
   }
 
   const ghToken = env?.GITHUB_TOKEN as string | undefined;
   const messages: ChatMessage[] = [
     { role: 'system', content: buildSystemPrompt() },
-    { role: 'user', content: body.message.trim() },
+    { role: 'user', content: validated.message },
   ];
 
-  const phase1 = await callDeepSeek(apiKey, messages, { tools: TOOLS, stream: false });
+  let phase1: Response;
+  try {
+    phase1 = await callDeepSeek(apiKey, messages, { tools: TOOLS, stream: false });
+  } catch (err) {
+    console.error(JSON.stringify({ msg: 'deepseek_fetch_error', phase: 'phase1', error: err instanceof Error ? err.message : String(err) }));
+    return isTimeoutError(err) ? jsonError('Upstream timeout', 504) : jsonError('Upstream service error', 502);
+  }
   if (!phase1.ok) {
-    const err = await phase1.text();
-    return new Response(JSON.stringify({ error: err }), {
-      status: 502,
-      headers: { 'Content-Type': 'application/json' },
-    });
+    console.error(JSON.stringify({ msg: 'deepseek_error', phase: 'phase1', status: phase1.status }));
+    return jsonError('Upstream service error', 502);
   }
 
   const phase1Json = await phase1.json() as {
@@ -148,13 +167,16 @@ export const POST: APIRoute = async ({ request, locals }) => {
     }
   }
 
-  const phase2 = await callDeepSeek(apiKey, messages, { stream: true });
+  let phase2: Response;
+  try {
+    phase2 = await callDeepSeek(apiKey, messages, { stream: true });
+  } catch (err) {
+    console.error(JSON.stringify({ msg: 'deepseek_fetch_error', phase: 'phase2', error: err instanceof Error ? err.message : String(err) }));
+    return isTimeoutError(err) ? jsonError('Upstream timeout', 504) : jsonError('Upstream service error', 502);
+  }
   if (!phase2.ok) {
-    const err = await phase2.text();
-    return new Response(JSON.stringify({ error: err }), {
-      status: 502,
-      headers: { 'Content-Type': 'application/json' },
-    });
+    console.error(JSON.stringify({ msg: 'deepseek_error', phase: 'phase2', status: phase2.status }));
+    return jsonError('Upstream service error', 502);
   }
 
   const ctx = (locals as { runtime?: { ctx?: { waitUntil?: (p: Promise<unknown>) => void } } }).runtime?.ctx;

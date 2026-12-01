@@ -1,16 +1,29 @@
 {
   "profile": {
     "name": "fullstackjam",
-    "location": "Remote",
+    "location": "Nanjing",
     "avatarUrl": "https://github.com/fullstackjam.png"
   },
-  "languages": [],
+  "languages": [
+    { "name": "Python", "pct": 40 },
+    { "name": "TypeScript", "pct": 27 },
+    { "name": "JavaScript", "pct": 13 },
+    { "name": "Dockerfile", "pct": 7 },
+    { "name": "Go", "pct": 7 },
+    { "name": "HTML", "pct": 7 }
+  ],
   "latestCommits": {
-    "fullstackjam/lark-coding-agent-bridge": {
-      "message": "test(bot): cover wake-up card rendering through channel.ts",
-      "sha": "780f22b",
-      "url": "https://github.com/fullstackjam/lark-coding-agent-bridge/commit/780f22bcce70ef3a35c34c51abd615c490644b15",
-      "date": "2026-06-07T05:31:11Z"
+    "fullstackjam/cloudlab": {
+      "message": "Merge pull request #4 from fullstackjam/codex/heart-rate-timeseries",
+      "sha": "5f76719",
+      "url": "https://github.com/fullstackjam/cloudlab/commit/5f76719d6837748f06b382d5c7ea8c63a16ab42f",
+      "date": "2026-12-01T14:19:26Z"
+    },
+    "fullstackjam/phrasefolio": {
+      "message": "Merge pull request #13 from fullstackjam/codex/phrase-comparisons",
+      "sha": "eca16b8",
+      "url": "https://github.com/fullstackjam/phrasefolio/commit/eca16b86fb160ab83ec4246301e568010f526922",
+      "date": "2026-12-01T14:01:11Z"
     }
   }
 }

@@ -158,18 +158,6 @@ html.lenis, html.lenis body { height: auto; }
 
   .tnum { font-variant-numeric: tabular-nums; }
 
-  /* 1px rule drawn as an element so it can animate in (see [data-grow]). */
-  .rule-x { height: 1px; width: 100%; background: var(--rule); }
-
-  /* Scroll-triggered growth for rules and bars. Default is fully drawn (no-JS,
-     reduced-motion); the Base script adds .js + .is-in to enable the animation. */
-  [data-grow] {
-    transform-origin: left center;
-    transition: transform 1.1s cubic-bezier(0.2, 0.8, 0.2, 1);
-  }
-  :root.js [data-grow]:not(.is-in) { transform: scaleX(0); }
-  :root.js [data-grow].is-in { transform: scaleX(1); }
-
   /* Contact — inverted theatrical panel. Locally re-binds the token set so
      selection, rules, and underlines keep working inside it in both themes. */
   .theatre {

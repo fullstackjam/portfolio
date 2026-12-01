@@ -4,14 +4,23 @@ import SmoothScroll from '../components/SmoothScroll.tsx';
 import TerminalBar from '../components/TerminalBar.tsx';
 import Console from '../components/Console';
 import { SOCIAL_LINKS } from '../data/profile';
-interface Props { title: string; description?: string; }
-const { title, description = 'Fullstack engineer — reliable systems, delightful interfaces.' } = Astro.props;
+interface Props {
+  title: string;
+  description?: string;
+  jsonLd?: Record<string, unknown>;
+}
+const {
+  title,
+  description = 'Fullstack engineer — reliable systems, delightful interfaces.',
+  jsonLd,
+} = Astro.props;
 
 const canonical = new URL(Astro.url.pathname, Astro.site);
 const ogImage = new URL('/og.png', Astro.site);
+const isResume = Astro.url.pathname.startsWith('/resume');
 
 // JSON-LD Person, with sameAs wired from the real social links.
-const personLd = {
+const personLd = jsonLd ?? {
   '@context': 'https://schema.org',
   '@type': 'Person',
   name: 'fullstackjam',
@@ -68,13 +77,8 @@ const personLd = {
   <body>
     <a href="#main" class="skip-link">Skip to content</a>
     <SmoothScroll client:load />
-    <TerminalBar client:load name="fullstackjam" />
+    <TerminalBar client:load name="fullstackjam" isResume={isResume} />
     <slot />
-    <script>
-      if (!window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
-        document.documentElement.classList.add('js');
-      }
-    </script>
     <Console client:load />
   </body>
 </html>

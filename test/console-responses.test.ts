@@ -9,8 +9,10 @@ describe('CANNED responses', () => {
     }
   });
 
-  it('whoami mentions fullstackjam', () => {
+  it('whoami mentions fullstackjam and Nanjing (not Beijing)', () => {
     expect(CANNED.whoami.toLowerCase()).toContain('fullstackjam');
+    expect(CANNED.whoami).toContain('Nanjing');
+    expect(CANNED.whoami).not.toContain('北京');
   });
 
   it('projects lists at least one project name', () => {
