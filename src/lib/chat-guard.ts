@@ -2,6 +2,7 @@ export const MAX_MESSAGE_LENGTH = 500;
 export const UPSTREAM_TIMEOUT_MS = 15_000;
 export const DAILY_RATE_LIMIT = 20;
 export const GLOBAL_DAILY_RATE_LIMIT = 300;
+export const GLOBAL_RATE_LIMIT_SHARDS = 4;
 export const RATE_LIMIT_TTL_SECONDS = 90_000; // 25h — covers full UTC day with buffer
 
 export type MessageValidation =
@@ -56,9 +57,18 @@ export function rateLimitKey(ip: string, now: Date = new Date()): string {
   return `rl:${day}:${ip}`;
 }
 
-export function globalRateLimitKey(now: Date = new Date()): string {
+export function globalRateLimitKey(now: Date = new Date(), shard = 0): string {
   const day = now.toISOString().slice(0, 10);
-  return `rl:global:${day}`;
+  return `rl:global:${day}:${shard}`;
+}
+
+function shardForIp(ip: string): number {
+  let h = 2166136261;
+  for (let i = 0; i < ip.length; i++) {
+    h ^= ip.charCodeAt(i);
+    h = Math.imul(h, 16777619);
+  }
+  return (h >>> 0) % GLOBAL_RATE_LIMIT_SHARDS;
 }
 
 export type RateLimitResult =
@@ -71,10 +81,16 @@ export async function checkAndConsumeRateLimit(
   now: Date = new Date(),
 ): Promise<RateLimitResult> {
   const ipKey = rateLimitKey(ip, now);
-  const globalKey = globalRateLimitKey(now);
-  const [rawIp, rawGlobal] = await Promise.all([kv.get(ipKey), kv.get(globalKey)]);
+  const shardKeys = Array.from({ length: GLOBAL_RATE_LIMIT_SHARDS }, (_, i) =>
+    globalRateLimitKey(now, i),
+  );
+  const [rawIp, ...rawShards] = await Promise.all([
+    kv.get(ipKey),
+    ...shardKeys.map((k) => kv.get(k)),
+  ]);
   const ipCount = parseInt(rawIp ?? '0', 10) || 0;
-  const globalCount = parseInt(rawGlobal ?? '0', 10) || 0;
+  const shardCounts = rawShards.map((v) => parseInt(v ?? '0', 10) || 0);
+  const globalCount = shardCounts.reduce((a, b) => a + b, 0);
 
   if (ipCount >= DAILY_RATE_LIMIT) {
     return { allowed: false, scope: 'ip' };
@@ -83,9 +99,20 @@ export async function checkAndConsumeRateLimit(
     return { allowed: false, scope: 'global' };
   }
 
-  await Promise.all([
+  const shard = shardForIp(ip);
+  const writes = await Promise.allSettled([
     kv.put(ipKey, String(ipCount + 1), { expirationTtl: RATE_LIMIT_TTL_SECONDS }),
-    kv.put(globalKey, String(globalCount + 1), { expirationTtl: RATE_LIMIT_TTL_SECONDS }),
+    kv.put(shardKeys[shard], String(shardCounts[shard] + 1), { expirationTtl: RATE_LIMIT_TTL_SECONDS }),
   ]);
+  for (const w of writes) {
+    if (w.status === 'rejected') {
+      console.warn(
+        JSON.stringify({
+          msg: 'chat_rate_limit_write_error',
+          error: w.reason instanceof Error ? w.reason.message : String(w.reason),
+        }),
+      );
+    }
+  }
   return { allowed: true };
 }
