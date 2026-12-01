@@ -4,6 +4,11 @@ on:
   push:
     branches: [master]
   workflow_dispatch:
+    inputs:
+      sync_secrets:
+        description: 'Sync Worker secrets (DEEPSEEK_API_KEY) before deploy'
+        type: boolean
+        default: false
 
 jobs:
   deploy:
@@ -19,6 +24,7 @@ jobs:
       - run: npm test
       - run: npm run build
       - name: Set secrets
+        if: ${{ github.event_name == 'workflow_dispatch' && inputs.sync_secrets == true }}
         run: echo "$DEEPSEEK_API_KEY" | npx wrangler secret put DEEPSEEK_API_KEY
         env:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}

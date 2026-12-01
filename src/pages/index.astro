@@ -11,12 +11,18 @@ import snapshot from '../data/github-snapshot.json';
 import type { GitHubData, Project } from '../lib/types';
 import { PROJECTS } from '../data/profile';
 
+const waitUntil = Astro.locals.cfContext
+  ? (p: Promise<unknown>) => Astro.locals.cfContext.waitUntil(p)
+  : undefined;
+
 let data: GitHubData;
 try {
-  data = await getGitHubData(env);
+  data = await getGitHubData(env, waitUntil);
 } catch {
   data = snapshot as GitHubData;
 }
+
+Astro.response.headers.set('Cache-Control', 'public, max-age=60, s-maxage=600, stale-while-revalidate=3600');
 
 const sinceYear = 2021;
 const topLanguages = data.languages.map((l) => l.name);

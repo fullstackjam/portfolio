@@ -1,6 +1,7 @@
 export const MAX_MESSAGE_LENGTH = 500;
 export const UPSTREAM_TIMEOUT_MS = 15_000;
 export const DAILY_RATE_LIMIT = 20;
+export const GLOBAL_DAILY_RATE_LIMIT = 300;
 export const RATE_LIMIT_TTL_SECONDS = 90_000; // 25h — covers full UTC day with buffer
 
 export type MessageValidation =
@@ -53,4 +54,38 @@ export function isAllowedOrigin(request: Request): boolean {
 export function rateLimitKey(ip: string, now: Date = new Date()): string {
   const day = now.toISOString().slice(0, 10);
   return `rl:${day}:${ip}`;
+}
+
+export function globalRateLimitKey(now: Date = new Date()): string {
+  const day = now.toISOString().slice(0, 10);
+  return `rl:global:${day}`;
+}
+
+export type RateLimitResult =
+  | { allowed: true }
+  | { allowed: false; scope: 'ip' | 'global' };
+
+export async function checkAndConsumeRateLimit(
+  kv: Pick<KVNamespace, 'get' | 'put'>,
+  ip: string,
+  now: Date = new Date(),
+): Promise<RateLimitResult> {
+  const ipKey = rateLimitKey(ip, now);
+  const globalKey = globalRateLimitKey(now);
+  const [rawIp, rawGlobal] = await Promise.all([kv.get(ipKey), kv.get(globalKey)]);
+  const ipCount = parseInt(rawIp ?? '0', 10) || 0;
+  const globalCount = parseInt(rawGlobal ?? '0', 10) || 0;
+
+  if (ipCount >= DAILY_RATE_LIMIT) {
+    return { allowed: false, scope: 'ip' };
+  }
+  if (globalCount >= GLOBAL_DAILY_RATE_LIMIT) {
+    return { allowed: false, scope: 'global' };
+  }
+
+  await Promise.all([
+    kv.put(ipKey, String(ipCount + 1), { expirationTtl: RATE_LIMIT_TTL_SECONDS }),
+    kv.put(globalKey, String(globalCount + 1), { expirationTtl: RATE_LIMIT_TTL_SECONDS }),
+  ]);
+  return { allowed: true };
 }

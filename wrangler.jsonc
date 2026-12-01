@@ -11,6 +11,9 @@
   "routes": [
     { "pattern": "fullstackjam.com", "custom_domain": true }
   ],
+  "cache": {
+    "enabled": true
+  },
   "observability": {
     "enabled": true,
     "logs": { "enabled": true, "head_sampling_rate": 1 },

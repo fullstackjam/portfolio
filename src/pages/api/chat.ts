@@ -2,11 +2,9 @@ import type { APIRoute } from 'astro';
 import { env } from 'cloudflare:workers';
 import { buildSystemPrompt } from '../../lib/chat-prompt';
 import {
-  DAILY_RATE_LIMIT,
-  RATE_LIMIT_TTL_SECONDS,
   UPSTREAM_TIMEOUT_MS,
+  checkAndConsumeRateLimit,
   isAllowedOrigin,
-  rateLimitKey,
   validateMessage,
 } from '../../lib/chat-guard';
 import {
@@ -100,12 +98,11 @@ export const POST: APIRoute = async ({ request, locals }) => {
   const kv = env.GITHUB_CACHE;
   if (kv) {
     const ip = request.headers.get('CF-Connecting-IP') ?? 'unknown';
-    const key = rateLimitKey(ip);
-    const count = parseInt((await kv.get(key)) ?? '0', 10);
-    if (count >= DAILY_RATE_LIMIT) {
+    const rl = await checkAndConsumeRateLimit(kv, ip);
+    if (!rl.allowed) {
+      console.warn(JSON.stringify({ msg: 'chat_rate_limited', scope: rl.scope }));
       return jsonError('Rate limit exceeded', 429);
     }
-    await kv.put(key, String(count + 1), { expirationTtl: RATE_LIMIT_TTL_SECONDS });
   }
 
   const ghToken = env.GITHUB_TOKEN;

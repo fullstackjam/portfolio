@@ -9,6 +9,7 @@ import { RESUME, EDUCATION } from '../data/resume';
 import { PROJECTS, SOCIAL_LINKS } from '../data/profile';
 
 const title = `${RESUME.name} — résumé`;
+Astro.response.headers.set('Cache-Control', 'public, max-age=300, s-maxage=3600, stale-while-revalidate=86400');
 
 const resumeLd = {
   '@context': 'https://schema.org',
